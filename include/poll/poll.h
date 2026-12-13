@@ -2,9 +2,23 @@
 #define _IS_IN_GAME_	((sec & 1) && (gTick.tick >  rTick.tick))
 
 static bool toggle_snd0 = false;
+#ifdef OVERCLOCKING
+static bool hen_lv1_applied = false;
+#endif
 
 static void poll_start_play_time(void)
 {
+	#ifdef OVERCLOCKING
+	if(payload_ps3hen && !hen_lv1_applied && IS_HEN_LV1_AVAILABLE)
+	{
+		hen_lv1_applied = true;
+		if(IS_INGAME)
+			set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram);
+		else
+			set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram);
+	}
+	#endif
+
 	#ifdef OFFLINE_INGAME
 	s32 status = 0;
 	#endif
