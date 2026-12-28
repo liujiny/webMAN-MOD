@@ -10,8 +10,8 @@
 #define PS3MAPI_OPCODE_LV1_POKE			0x1009
 
 #define SYSCALL8_OPCODE_PS3MAPI			0x7777
-#define PS3MAPI_OPCODE_LV1_POKE			0x1009
 
+#define IS_HEN_LV1_AVAILABLE			(lv1_peek_cfw(0x250) == 0xddccbbaa44332211)
 #define CFW_SYSCALLS_REMOVED(a)			((lv2_peek_hen(a) & 0xFFFFFFFFFF000000ULL) != BASE_MEMORY)
 
 /////////////////// LV1 PEEK //////////////////////
@@ -89,6 +89,8 @@ static u64 lv2_peek_hen(u64 addr) //sc6
 #ifdef COBRA_ONLY
 static u64 lv2_peek_ps3mapi(u64 addr) //sc8 + ps3mapi
 {
+	if (is_qcfw) addr &= 0x7FFFFFFFFFFFFFFFULL; // fix by W0lf4llo: qCFW's PS3MAPI is adding 0x8000000000000000ULL
+
 	system_call_3(SC_COBRA_SYSCALL8, SYSCALL8_OPCODE_PS3MAPI, PS3MAPI_OPCODE_LV2_PEEK, addr);
 	return (u64) p1;
 }
@@ -101,6 +103,8 @@ static void lv2_poke_hen(u64 addr, u64 value) //sc7
 
 static void lv2_poke_ps3mapi(u64 addr, u64 value) //sc8 + ps3mapi
 {
+	if (is_qcfw) addr &= 0x7FFFFFFFFFFFFFFFULL; // fix by W0lf4llo: qCFW's PS3MAPI is adding 0x8000000000000000ULL
+
 	system_call_4(SC_COBRA_SYSCALL8, SYSCALL8_OPCODE_PS3MAPI, PS3MAPI_OPCODE_LV2_POKE, addr, value);
 }
 #endif //#ifdef COBRA_ONLY
@@ -149,7 +153,7 @@ static void lv1_poke_hen(u64 addr, u64 value)
 	if(addr >= LV2_OFFSET_ON_LV1)
 		pokeq((addr - LV2_OFFSET_ON_LV1) | BASE_MEMORY, value);
 	else
-		poke_lv1(addr, value);
+		lv1_poke_cfw(addr, value); // 2026/12/27 fixed by @NahuelByte / @Joonie86
 }
 
 static u64 lv1_peek_hen(u64 addr)
@@ -157,7 +161,7 @@ static u64 lv1_peek_hen(u64 addr)
 	if(addr >= LV2_OFFSET_ON_LV1)
 		return peek(addr - LV2_OFFSET_ON_LV1);
 	else
-		return peek_lv1(addr);
+		return lv1_peek_cfw(addr); // 2026/12/27 fixed by @NahuelByte / @Joonie86
 }
 ///////////////////////////////////////////////////
 #endif

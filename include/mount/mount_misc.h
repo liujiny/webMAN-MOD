@@ -53,15 +53,13 @@
 	#ifdef PKG_LAUNCHER
 	const char *ext = get_ext(_path);
 
-	if(isDir(PKGLAUNCH_DIR) && !islike(_path, "/net"))
+	if(isDir(PKGLAUNCH_DIR) && !islike(_path, "/net") && !strstr(_path, "/ROMS") && !strstr(_path, "/salsa64"))
 	{
 		if( !extcasecmp(_path, ".self", 5) ||
-			strcasestr(ARCHIVE_EXTENSIONS + 4, ext) ||
-			(!strstr(_path, "/ROMS") && _IS(ext, ".zip"))
-		)
+			strcasestr(ARCHIVE_EXTENSIONS + 4, ext))
 		{
 			// patch title name in PARAM.SFO of PKGLAUNCH
-			copy_rom_media("/PKG Launcher"); is_busy = false;
+			copy_rom_media("/PKG Launcher", PKGLAUNCH_DIR, 0); is_busy = false;
 
 			ret = file_exists(_path);
 			cobra_map_game(PKGLAUNCH_DIR, PKGLAUNCH_ID, true);
@@ -127,11 +125,50 @@
 	// mount ROMS game
 	// ------------------
 	#ifdef MOUNT_ROMS
-	if(isDir(PKGLAUNCH_DIR))
+	#define N64_EMULATOR_DIR	"/dev_hdd0/game/SLSA00064/"
+
+	char *emu_path = NULL;
+	if((strcasestr(".z64.n64.v64", ext) || strstr(_path, "/salsa64") || strcasestr(_path, "/ROMS/N64")) && is_app_dir(N64_EMULATOR_DIR, ""))
+	{
+		emu_path = (char*)N64_EMULATOR_DIR;
+	}
+
+	if(emu_path)
+	{
+		// store rom path in rom.txt for auto-load
+		save_file(strconcat(emu_path, "rom.txt"), _path, SAVE_ALL);
+
+		// copy emulator folder
+		char tmp_path[64];
+		#ifndef LITE_EDITION
+		strcopy(tmp_path, PKGLAUNCH_EMU_DIR);
+		del(tmp_path, RECURSIVE_DELETE);
+		folder_copy(emu_path, tmp_path);
+		#else
+		cellFsMkdir(PKGLAUNCH_EMU_DIR, DMODE);
+		cellFsMkdir(PKGLAUNCH_EMU_DIR "USRDIR", DMODE);
+		strcopy(tmp_path, PKGLAUNCH_EMU_DIR "ICON0.PNG"); force_copy(strconcat(emu_path, "ICON0.PNG"), tmp_path);
+		strcopy(tmp_path, PKGLAUNCH_EMU_DIR "PARAM.SFO"); force_copy(strconcat(emu_path, "PARAM.SFO"), tmp_path);
+		strcopy(tmp_path, PKGLAUNCH_EMU_DIR "USRDIR/EBOOT.BIN"); force_copy(strconcat(emu_path, "USRDIR/EBOOT.BIN"), tmp_path);
+		strcopy(tmp_path, PKGLAUNCH_EMU_DIR);
+		#endif
+
+		// set PKGLAUNCH/EMU as app_home application
+		set_app_home(tmp_path);
+		copy_rom_media(_path, tmp_path, 1);
+
+		// auto launch emulator
+		if(!(webman_config->app_home)) launch_app_home_icon(webman_config->autoplay);
+
+		mount_unk = EMU_ROMS; ret = isDir(tmp_path);
+
+		goto mounting_done;
+	}
+	else if(isDir(PKGLAUNCH_DIR))
 	{
 		if(islike(_path, "/net")) ; else // mount ROMS in /net module
 
-		if(strstr(_path, "/ROMS") || _IS(ext, ".SELF") || (ROMS_EXTENSIONS && strcasestr(ROMS_EXTENSIONS + 20, ext)))
+		if(strcasestr(_path, "/ROMS") || _IS(ext, ".SELF") || (ROMS_EXTENSIONS && strcasestr(ROMS_EXTENSIONS + 20, ext)))
 		{
 			do_umount(false);
 
@@ -144,22 +181,31 @@
 				sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR0, "/USRDIR/cores"));
 				sys_map_path("/app_home/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR0, "/USRDIR/cores"));
 
+				force_copy(PKGLAUNCH_PS3_GAME "/USRDIR/retroarch.rsx", strconcat(PKGLAUNCH_PS3_GAME, "/USRDIR/retroarch.cfg"));
+				cellFsUnlink(PKGLAUNCH_PS3_GAME "/USRDIR/retroarch.rsx");
+			}
+			else if(file_exists(RETROARCH_DIR1))
+			{
+				//sys_map_path(PKGLAUNCH_DIR "/PS3_GAME/USRDIR/cores", RETROARCH_DIR1 "/USRDIR/cores");
+				sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR1, "/USRDIR/cores"));
+				sys_map_path("/app_home/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR1, "/USRDIR/cores"));
+
 				force_copy(PKGLAUNCH_PS3_GAME "/USRDIR/retroarch.cce", strconcat(PKGLAUNCH_PS3_GAME, "/USRDIR/retroarch.cfg"));
 				cellFsUnlink(PKGLAUNCH_PS3_GAME "/USRDIR/retroarch.cce");
 			}
 			else
 			{
-				if(file_exists(RETROARCH_DIR1))
-				{
-					//sys_map_path(PKGLAUNCH_DIR "/PS3_GAME/USRDIR/cores", RETROARCH_DIR1 "/USRDIR/cores");
-					sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR1, "/USRDIR/cores"));
-					sys_map_path("/app_home/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR1, "/USRDIR/cores"));
-				}
-				else
+				if(file_exists(RETROARCH_DIR2))
 				{
 					//sys_map_path(PKGLAUNCH_DIR "/PS3_GAME/USRDIR/cores", RETROARCH_DIR2 "/USRDIR/cores");
 					sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR2, "/USRDIR/cores"));
 					sys_map_path("/app_home/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR2, "/USRDIR/cores"));
+				}
+				else
+				{
+					//sys_map_path(PKGLAUNCH_DIR "/PS3_GAME/USRDIR/cores", RETROARCH_DIR3 "/USRDIR/cores");
+					sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR3, "/USRDIR/cores"));
+					sys_map_path("/app_home/PS3_GAME/USRDIR/cores", strconcat(RETROARCH_DIR3, "/USRDIR/cores"));
 				}
 
 				force_copy(PKGLAUNCH_PS3_GAME "/USRDIR/retroarch.bak", strconcat(PKGLAUNCH_PS3_GAME, "/USRDIR/retroarch.cfg"));
@@ -168,16 +214,16 @@
 
 			// store rom path for PKGLAUNCH
 			save_file(PKGLAUNCH_DIR "/USRDIR/launch.txt", _path, SAVE_ALL);
-			copy_rom_media(_path);
+			copy_rom_media(_path, PKGLAUNCH_DIR, 0);
 
 			mount_unk = EMU_ROMS;
 
-			if(!(webman_config->app_home) && launch_app_home_icon(webman_config->autoplay)) {set_app_home(PKGLAUNCH_DIR); ret = true;}
+			if(!(webman_config->app_home) && launch_app_home_icon(webman_config->autoplay)) {set_app_home(PKGLAUNCH_DIR);}
 
 			ret = isDir("/dev_bdvd/PS3_GAME/USRDIR/cores") ||
 				  isDir("/app_home/PS3_GAME/USRDIR/cores");
 
-			goto mounting_done; //goto exit_mount;
+			goto mounting_done;
 		}
 	}
 	#endif // #ifdef MOUNT_ROMS

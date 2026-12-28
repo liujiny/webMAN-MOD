@@ -163,7 +163,7 @@ if(BETWEEN('0', netid, '4'))
 			concat2(full_path, "/dev_bdvd/", filename); // /dev_bdvd/GAME.ZIP
 
 			save_file(PKGLAUNCH_DIR "/USRDIR/launch.txt", full_path, SAVE_ALL);
-			copy_rom_media(full_path);
+			copy_rom_media(full_path, PKGLAUNCH_DIR, 0);
 		}
 		concat2(netiso_args.path, "/***DVD***", netpath); // mount subdirectory e.g. /ROMS/PATH
 	}
@@ -251,12 +251,13 @@ retry_net:
 			wait_for("/dev_bdvd", 15);
 
 			sys_map_path(PKGLAUNCH_DIR, NULL);
-			set_app_home (PKGLAUNCH_PS3_GAME);
+			set_app_home(PKGLAUNCH_PS3_GAME);
 
 			sys_map_path("/dev_bdvd/PS3_GAME", PKGLAUNCH_PS3_GAME);
 			sys_map_path("/dev_bdvd/PS3_GAME/USRDIR/cores", isDir( RETROARCH_DIR0 ) ? RETROARCH_DIR0 "/USRDIR/cores" :
 															isDir( RETROARCH_DIR1 ) ? RETROARCH_DIR1 "/USRDIR/cores" :
-																					  RETROARCH_DIR2 "/USRDIR/cores" );
+															isDir( RETROARCH_DIR2 ) ? RETROARCH_DIR2 "/USRDIR/cores" :
+																					  RETROARCH_DIR3 "/USRDIR/cores" );
 			launch_app_home_icon(webman_config->autoplay);
 		}
 

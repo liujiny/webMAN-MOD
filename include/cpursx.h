@@ -46,7 +46,7 @@ static void get_cobra_version(char *cfw_info)
 	else
 		sprintf(cobra_ver, "%X.%02X", cobra_version>>8, (cobra_version & 0xFF));
 
-	if(payload_ps3hen) {sprintf(cfw_info, "%s %s %.3s.%X", dex_mode ? "DEX" : "CEX", "PS3HEN", cobra_ver, cobra_version & 0xF); return;}
+	if(payload_ps3hen) {sprintf(cfw_info, "%s %s %.3s.%X%s", dex_mode ? "DEX" : "CEX", "PS3HEN", cobra_ver, cobra_version & 0xF, IS_HEN_LV1_AVAILABLE ? " + LV1" : ""); return;}
 
 	#if defined(DECR_SUPPORT)
 		sprintf(cfw_info, "%s %s %s", IS_DEH ? "DECR" : dex_mode ? "DEX" : "CEX", is_qcfw ? "qCFW" : is_mamba ? "Mamba" : "Cobra", cobra_ver);
@@ -247,6 +247,10 @@ static void get_sys_info(char *msg, u8 op, bool nolabel)
 		else if(op == 37) // GPU VRAM Clock speed (@info27)
 		{
 			sprintf(msg, "VRAM: %i Mhz", get_rsxclock(GPU_VRAM_CLOCK));
+		}
+		else if(op == 38) // GPU VRAM Clock speed (@info28)
+		{
+			sprintf(msg, "VRAM2: %i Mhz", get_rsxclock(GPU_VRAM_CLOCK2));
 		}
 		#endif
 
@@ -595,11 +599,11 @@ static void cpu_rsx_stats(char *buffer, char *html, char *param, u8 is_ps3_http)
 	else
 		sprintf(max_temp1, "<small>[FAN: %i%% %s]</small>", webman_config->man_rate, STR_MANUAL);
 
-	char hdd_free[40];
+	char hdd_free[96];
 
 	#ifdef OVERCLOCKING
 	if(get_rsxclock(GPU_CORE_CLOCK))
-		sprintf(hdd_free, "<br>GPU: %i Mhz &bull; VRAM: %i Mhz", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK));
+		sprintf(hdd_free, "<br><a href=\"/fps.ps3\">GPU: %i Mhz</a> &bull; <a href=\"/oc.html\">VRAM: %i/%i Mhz</a>", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK), get_rsxclock(GPU_VRAM_CLOCK2));
 	else
 		*hdd_free = NULL;
 
@@ -692,7 +696,7 @@ static void cpu_rsx_stats(char *buffer, char *html, char *param, u8 is_ps3_http)
 	///////////////////////
 
 	char *runtime_info = param; get_sys_info(runtime_info, 23, true);
-	sprintf(html, "</font><H1><img src='%s/power.png' style='position:relative;top:8px;'> %s</H1>", WM_ICONS_PATH, runtime_info); concat(buffer, html);
+	sprintf(html, "</font><H1><a href=\"/pad.html\"><img src='%s/power.png' style='position:relative;top:8px;'> %s</a></H1>", WM_ICONS_PATH, runtime_info); concat(buffer, html);
 
 	if(isDir("/dev_bdvd"))
 	{
@@ -708,7 +712,8 @@ static void cpu_rsx_stats(char *buffer, char *html, char *param, u8 is_ps3_http)
 	#ifdef BDINFO
 	else
 	{
-		concat(buffer, "<hr><font size=\"3\">"); get_bdvd_info("", param); concat(buffer, param);
+		get_bdvd_info("", param);
+		sprintf(html, "%s<a href=\"/install.ps3\"><img src='%s/pkg.png' border=0 style='position:relative;top:4px;'> %s</a> &bull; <a href=\"/dev_bdvd\">%s<a>", "<hr><font size=\"3\">", WM_ICONS_PATH, "Install PKG", param); concat(buffer, html);
 	}
 	#endif
 
@@ -766,7 +771,7 @@ static void cpu_rsx_stats(char *buffer, char *html, char *param, u8 is_ps3_http)
 	/////////////////////////////
 
 	concat(buffer, HTML_BLU_SEPARATOR
-							 WM_APP_VERSION " - Simple Web Server" EDITION " ");
+					WM_APP_VERSION " - Simple Web Server" EDITION " ");
 
 	if(webman_config->combo & SYS_ADMIN) strcat(buffer, sys_admin ? "[ADMIN]":"[USER]");
 

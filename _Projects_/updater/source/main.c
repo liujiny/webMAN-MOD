@@ -398,7 +398,7 @@ int main()
 
 	if(button & (BUTTON_L1)) full = true; else
 	if(button & (BUTTON_CROSS | BUTTON_CIRCLE)) lite = true; else
-	if(	(!(button & BUTTON_R1) && ((sysLv2FsStat(PLUGINS_DIR "/webftp_server.sprx", &stat) == SUCCESS) && (stat.st_size > 330000))) ||
+	if(	(!(button & BUTTON_R1) && ((sysLv2FsStat(PLUGINS_DIR "/webftp_server.sprx", &stat) == SUCCESS) && (stat.st_size > 335000))) ||
 		(is_ps3hen() == 0x1337) ||
 		(file_exists("/dev_flash/hen/PS3HEN.BIN")) ||
 		(file_exists(HDDROOT_DIR "/hen/PS3HEN.BIN")) ||
@@ -514,6 +514,16 @@ int main()
 	sysLv2FsUnlink(APP_USRDIR  "/jquery-1.11.3.min.js");
 	sysLv2FsUnlink(XMLHOST_DIR "/jquery-1.12.3.min.js");
 	sysLv2FsUnlink(APP_USRDIR  "/jquery-1.12.3.min.js");
+
+	// changed the copy of /dev_hdd0/game/SLSA00064 to /dev_hdd0/game/PKGLAUNCH/EMU
+	sysLv2FsUnlink("/dev_hdd0/game/salsa64/PARAM.SFO");
+	sysLv2FsUnlink("/dev_hdd0/game/salsa64/ICON0.PNG");
+	sysLv2FsUnlink("/dev_hdd0/game/salsa64/PIC1.PNG");
+	sysLv2FsUnlink("/dev_hdd0/game/salsa64/SND0.AT3");
+	sysLv2FsUnlink("/dev_hdd0/game/salsa64/USRDIR/EBOOT.BIN");
+
+	sysLv2FsRmdir("/dev_hdd0/game/salsa64/USRDIR");
+	sysLv2FsRmdir("/dev_hdd0/game/salsa64");
 
 	sysLv2FsUnlink(TMP_DIR "/psp_icon.png");
 
@@ -671,6 +681,10 @@ int main()
 	file_copy(APP_USRDIR "/addons/load_wmm.pkg",   RES_DIR "/load_wmm.pkg");
 	file_copy(APP_USRDIR "/addons/ps3mon.sprx",    RES_DIR "/ps3mon.sprx");
 	file_copy(APP_USRDIR "/addons/RELOAD_XMB.ISO", RES_DIR "/RELOAD_XMB.ISO");
+	file_copy(APP_USRDIR "/addons/install_ps3-updatelist.txt.pkg",   RES_DIR "/install_ps3-updatelist.txt.pkg");
+	file_copy(APP_USRDIR "/addons/install_wmm_fancontrol.pkg",   RES_DIR "/install_wmm_fancontrol.pkg");
+	file_copy(APP_USRDIR "/addons/install_wmm_full_boot_plugins.txt.pkg",   RES_DIR "/install_wmm_full_boot_plugins.txt.pkg");
+	file_copy(APP_USRDIR "/addons/install_wmm_lite_boot_plugins.txt.pkg",   RES_DIR "/install_wmm_lite_boot_plugins.txt.pkg");
 	file_copy(APP_USRDIR "/addons/boot_mamba.pkg",    RES_DIR "/boot_mamba.pkg");
 	file_copy(APP_USRDIR "/addons/boot_fake_ofw.pkg", RES_DIR "/boot_fake_ofw.pkg");
 	file_copy(APP_USRDIR "/addons/PSP_Minis_Launcher.pkg",     RES_DIR "/PSP_Minis_Launcher.pkg");
@@ -970,6 +984,7 @@ int main()
 		file_copy(APP_USRDIR "/images/wm_vsh_menu_7.png", RES_DIR "/images/wm_vsh_menu_7.png");
 		file_copy(APP_USRDIR "/images/wm_vsh_menu_8.png", RES_DIR "/images/wm_vsh_menu_8.png");
 
+		file_copy(APP_USRDIR "/images/slaunch_all.jpg",   RES_DIR "/images/slaunch_all.jpg");
 		file_copy(APP_USRDIR "/images/slaunch_fav.jpg",   RES_DIR "/images/slaunch_fav.jpg");
 		file_copy(APP_USRDIR "/images/slaunch_PSX.jpg",   RES_DIR "/images/slaunch_PSX.jpg");
 		file_copy(APP_USRDIR "/images/slaunch_PS2.jpg",   RES_DIR "/images/slaunch_PS2.jpg");
@@ -1375,7 +1390,10 @@ cont:
 			else
 				file_copy(APP_USRDIR "/webftp_server_rebug_cobra_ps3mapi.sprx", PLUGINS_DIR "/webftp_server.sprx");
 
-			file_copy(APP_USRDIR "/webftp_server_lite.sprx", PLUGINS_DIR "/webftp_server_lite.sprx");
+			if(lite)
+				file_copy(APP_USRDIR "/webftp_server_full.sprx", PLUGINS_DIR "/webftp_server_full.sprx");
+			else
+				file_copy(APP_USRDIR "/webftp_server_lite.sprx", PLUGINS_DIR "/webftp_server_lite.sprx");
 		}
 		else
 		{

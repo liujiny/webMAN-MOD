@@ -397,23 +397,32 @@ static int ps3mapi_command(int conn_s_ps3mapi, int data_s, int pasv_s, char *buf
 			#ifdef OVERCLOCKING
 			else if(_IS(cmd, "GETRSXCLOCK"))	// PS3 GETRSXCLOCK
 			{
-				sprintf(param2, "%i|%i", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK));
+				sprintf(param2, "%i|%i|%i", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK), get_rsxclock(GPU_VRAM_CLOCK2));
 				split = ps3mapi_response_values(conn_s_ps3mapi, buffer, param2);
 			}
 			else if(_IS(cmd, "SETGPUCLOCK"))	// PS3 SETGPUCLOCK <mhz>
 			{
 				if(split)
 				{
-					u16 mhz = (u16)val(param2); overclock(mhz, true);
+					u16 mhz = (u16)val(param2); overclock(mhz, 0);
 
 					split = ps3mapi_response_int(conn_s_ps3mapi, buffer, get_rsxclock(GPU_CORE_CLOCK), true);
+				}
+			}
+			else if(_IS(cmd, "SETVRAMCLOCK2"))	// PS3 SETVRAMCLOCK2 <mhz>
+			{
+				if(split)
+				{
+					u16 mhz = (u16)val(param2); overclock(mhz, 2);
+
+					split = ps3mapi_response_int(conn_s_ps3mapi, buffer, get_rsxclock(GPU_VRAM_CLOCK2), true);
 				}
 			}
 			else if(_IS(cmd, "SETVRAMCLOCK"))	// PS3 SETVRAMCLOCK <mhz>
 			{
 				if(split)
 				{
-					u16 mhz = (u16)val(param2); overclock(mhz, false);
+					u16 mhz = (u16)val(param2); overclock(mhz, 1);
 
 					split = ps3mapi_response_int(conn_s_ps3mapi, buffer, get_rsxclock(GPU_VRAM_CLOCK), true);
 				}
@@ -1149,12 +1158,12 @@ static void handleclient_ps3mapi(u64 conn_s_ps3mapi_p)
 
 	sprintf(buffer, PS3MAPI_CONNECT_NOTIF, inet_ntoa(conn_info.remote_adr)); show_msg_with_icon(ICON_NETWORK, buffer);
 
-	while(connactive == 1 && working)
+	while(connactive == 1 && working && ps3mapi_working)
 	{
 		_memset(buffer, sizeof(buffer));
 		if(working && (recv(conn_s_ps3mapi, buffer, PS3MAPI_RECV_SIZE, 0) > 0))
 		{
-			if(!get_flag(buffer, "\r\n")) break;
+			if(!working || !ps3mapi_working || !get_flag(buffer, "\r\n")) break;
 
 			#ifdef WM_REQUEST
 			if(islike(buffer, "GET")) // e.g.  GET /install.ps3<pkg-path>
@@ -1268,7 +1277,7 @@ static void ps3mapi_thread(__attribute__((unused)) u64 arg)
 		ps3mapi_working = 1;
 
 	relisten:
-		if(!working) goto end;
+		if(!working || !ps3mapi_working) goto end;
 
 		list_s = slisten(PS3MAPIPORT, PS3MAPI_BACKLOG);
 
@@ -1282,7 +1291,7 @@ static void ps3mapi_thread(__attribute__((unused)) u64 arg)
 
 		//if(list_s >= 0)
 		{
-			while(ps3mapi_working)
+			while(working && ps3mapi_working)
 			{
 				sys_ppu_thread_usleep(100000);
 				if (!working || !ps3mapi_working) goto end;
@@ -1290,7 +1299,7 @@ static void ps3mapi_thread(__attribute__((unused)) u64 arg)
 				int conn_s_ps3mapi;
 				if(sys_admin && ((conn_s_ps3mapi = accept(list_s, NULL, NULL)) >= 0))
 				{
-					if(!working) {sclose(&conn_s_ps3mapi); break;}
+					if(!working || !ps3mapi_working) {sclose(&conn_s_ps3mapi); break;}
 
 					sys_ppu_thread_t t_id;
 					sys_ppu_thread_create(&t_id, handleclient_ps3mapi, (u64)conn_s_ps3mapi, THREAD_PRIO, THREAD_STACK_SIZE_PS3MAPI_CLI, SYS_PPU_THREAD_CREATE_NORMAL, THREAD02_NAME_PS3MAPI);

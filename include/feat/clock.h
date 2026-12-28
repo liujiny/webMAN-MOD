@@ -8,11 +8,15 @@ typedef union
 {
 	struct
 	{
-		uint32_t junk0;
+		uint8_t  junk0;
 		uint8_t  junk1;
+		uint8_t  mul2; // vram clock2
 		uint8_t  junk2;
-		uint8_t  mul;
+		
 		uint8_t  junk3;
+		uint8_t  junk4;
+		uint8_t  mul; // vram/core clock
+		uint8_t  junk5;
 	};
 
 	uint64_t value;
@@ -20,6 +24,7 @@ typedef union
 
 #define GPU_CORE_CLOCK		0x28000004028
 #define GPU_VRAM_CLOCK		0x28000004010
+#define GPU_VRAM_CLOCK2		0x28000004020
 
 // Enforce In-order Execution of I/O
 #define eieio()                \
@@ -28,15 +33,19 @@ typedef union
 		asm volatile("sync");  \
 	}
 
-static void overclock(u16 mhz, bool gpu)
+static void overclock(u16 mhz, u8 gpu)
 {
 	if(BETWEEN(300, mhz, 1200))
 	{
-		u64 clock_address = (gpu ? GPU_CORE_CLOCK : GPU_VRAM_CLOCK);
+		u64 clock_address = (gpu == 1) ? GPU_VRAM_CLOCK : (gpu == 2) ? GPU_VRAM_CLOCK2 : GPU_CORE_CLOCK;
 
 		clock_s clock;
 		clock.value = lv1_peek_cobra(clock_address);
-		if(gpu)
+
+		if (clock.value == 0xFFFFFFFF80010003) // if cfw syscalls are disabled
+			return;
+
+		if(gpu == 0)
 		{
 			clock.mul = (u8)(mhz / 50); // GPU Core Clock speed
 			lv1_poke_cfw(GPU_CORE_CLOCK, clock.value);
@@ -45,14 +54,35 @@ static void overclock(u16 mhz, bool gpu)
 		else // apply vram frequency must be applied slowly in 25mhz step, wait, repeat until reach target
  		{
 			u8 target_mul = (u8)(mhz / 25);
-			bool up = (target_mul > clock.mul);
 
-			while (clock.mul != target_mul)
+			if(gpu == 1)
 			{
-				sys_timer_usleep(125000); // 1/8 sec = 125ms
-				clock.mul += up ? 1 : -1;
-				lv1_poke_cfw(GPU_VRAM_CLOCK, clock.value);
-				eieio();
+				bool up = (target_mul > clock.mul);
+				while (clock.mul != target_mul)
+				{
+					sys_timer_usleep(125000); // 1/8 sec = 125ms
+
+					// overclock VRAM Clock Speed (original)
+					clock.mul += up ? 1 : -1;
+					lv1_poke_cfw(GPU_VRAM_CLOCK, clock.value);
+
+					eieio();
+				}
+			}
+			if(gpu == 2)
+			{
+				bool up = (target_mul > clock.mul2);
+				while (clock.mul2 != target_mul)
+				{
+					sys_timer_usleep(125000); // 1/8 sec = 125ms
+
+					// overclock VRAM Clock 2 Speed (new address found by aomsin2526)
+					clock.mul2 += up ? 1 : -1;
+
+					lv1_poke_cfw(GPU_VRAM_CLOCK2, clock.value);
+
+					eieio();
+				}
 			}
 		}
 	}
@@ -61,8 +91,9 @@ static void overclock(u16 mhz, bool gpu)
 
 static void set_rsxclocks(u8 gpu_core, u8 gpu_vram)
 {
-	overclock(50 * (int)(gpu_core), true);
-	overclock(25 * (int)(gpu_vram), false);
+	overclock(50 * (int)(gpu_core), 0);
+	overclock(25 * (int)(gpu_vram), 1);
+	overclock(25 * (int)(gpu_vram), 2);
 
 	pergame_overclocking = false;
 }
@@ -73,15 +104,18 @@ static int get_rsxclock(u64 clock_address) // clock_address = GPU_CORE_CLOCK or 
 	clock.value = lv1_peek_cobra(clock_address);
 	if(clock_address == GPU_CORE_CLOCK)
 		return 50 * (int)clock.mul;
-	else
+	if(clock_address == GPU_VRAM_CLOCK)
 		return 25 * (int)clock.mul;
+	if(clock_address == GPU_VRAM_CLOCK2)
+		return 25 * (int)clock.mul2;
+	return 0;
 }
 
 static void show_rsxclock(char *msg)
 {
 	if(get_rsxclock(GPU_CORE_CLOCK))
 	{
-		sprintf(msg, "GPU: %i Mhz | VRAM: %i Mhz", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK)); show_msg(msg);
+		sprintf(msg, "GPU: %i Mhz | VRAM: %i/%i Mhz", get_rsxclock(GPU_CORE_CLOCK), get_rsxclock(GPU_VRAM_CLOCK), get_rsxclock(GPU_VRAM_CLOCK2)); show_msg(msg);
 	}
 }
 #endif //#ifdef OVERCLOCKING
@@ -140,17 +174,22 @@ static void fix_clock(char *newDate)
 	}
 	else if((newDate[0] == '2') && (newDate[1] == '0') && (newDate[4] == '-') && (newDate[7] == '-')) // 2024-12-24 hh:mm:ss
 	{
+		const u64 msDAY = 86400000000ULL;
+		const u64 msHOUR = 3600000000ULL;
+		const u64 msMINUTE = 60000000ULL;
+		const u64 msSECOND =  1000000ULL;
+
 		newDate[4] = newDate[7] = newDate[10] = '\0';
 		rDate.year = val(newDate); ndays = 120 + (int)((rDate.year - 2001) / 4); // leap days
 		rDate.month = val(newDate + 5); for(u8 i = 0; i < rDate.month - 1; i++) ndays +=  mdays[i]; // year days
 		rDate.day = val(newDate + 8); 
-		patchedDate = ((rDate.year * 365) + rDate.day + ndays) * 86400000000ULL;
+		patchedDate = ((rDate.year * 365) + rDate.day + ndays) * msDAY;
 		if((newDate[13] == ':') && (newDate[16] == ':'))
 		{
 			newDate[13] = newDate[16] = newDate[20] = '\0';
-			rDate.hour   = val(newDate + 11); patchedDate += rDate.hour * 3600000000ULL; patchedDate -= (20) * 3600000000ULL;
-			rDate.minute = val(newDate + 14); patchedDate += rDate.minute * 60000000ULL;
-			rDate.second = val(newDate + 17); patchedDate += rDate.second *  1000000ULL;
+			rDate.hour   = val(newDate + 11); patchedDate += rDate.hour   * msHOUR; patchedDate -= (20) * msHOUR;
+			rDate.minute = val(newDate + 14); patchedDate += rDate.minute * msMINUTE;
+			rDate.second = val(newDate + 17); patchedDate += rDate.second * msSECOND;
 		}
 	}
 	else
@@ -200,7 +239,12 @@ static void fix_clock(char *newDate)
 
 static void update_clock_from_server_time(char *data)
 {
-	char url[36] = "http://ps3.aldostools.org/date.php";
+	char url[80];
+	#ifdef ENGLISH_ONLY
+	strcpy(url, "http://ps3.aldostools.org/date.php");
+	#else
+	language("DATE_URL", url, "http://ps3.aldostools.org/date.php"); // get custom URL for /fixclock.ps3
+	#endif
 	if(get_server_data(url, data, 250))
 	{
 		fix_clock(data);

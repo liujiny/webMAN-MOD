@@ -406,7 +406,7 @@
 						if(pad_data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_L2)
 						{
 							u16 mhz = get_rsxclock(GPU_CORE_CLOCK);
-							overclock(mhz + 50, true); show_rsxclock(msg);
+							overclock(mhz + 50, 0); show_rsxclock(msg);
 						}
 						else
 						#endif
@@ -449,7 +449,7 @@
 						if(pad_data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_L2)
 						{
 							u16 mhz = get_rsxclock(GPU_CORE_CLOCK);
-							overclock(mhz - 50, true); show_rsxclock(msg);
+							overclock(mhz - 50, 0); show_rsxclock(msg);
 						}
 						else
 						#endif
@@ -489,7 +489,7 @@
 						if(pad_data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_L2)
 						{
 							u16 mhz = get_rsxclock(GPU_VRAM_CLOCK);
-							overclock(mhz - 25, false); show_rsxclock(msg);
+							overclock(mhz - 25, 1); show_rsxclock(msg);
 						}
 						else
 						#endif
@@ -517,7 +517,7 @@
 						if(pad_data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_L2)
 						{
 							u16 mhz = get_rsxclock(GPU_VRAM_CLOCK);
-							overclock(mhz + 25, false); show_rsxclock(msg);
+							overclock(mhz + 25, 1); show_rsxclock(msg);
 						}
 						else
 						#endif
@@ -684,22 +684,7 @@
 						if(do_custom_combo("l3_r3")) break;
 						#endif
 						if(syscalls_removed || is_mounting || refreshing_xml) {BEEP3; continue;}
-						#ifdef FPS_OVERLAY
-						if(overlay_enabled)
-							disable_progress();
-						else
-						{
-							unload_vsh_plugin("VshFpsCounter"); // unload any loaded VshFpsCounter
-							show_msg2("FPS", STR_ENABLED);
-							if(!webman_config->nobeep) play_sound_id(5); // trophy sound
-						}
-						#else
-						if(!webman_config->nobeep) BEEP1;
-						#endif
-						if(isCobraDebug)
-							toggle_vsh_plugin("/dev_hdd0/tmp/wm_res/VshFpsCounterM.sprx");
-						else
-							toggle_vsh_plugin("/dev_hdd0/tmp/wm_res/VshFpsCounter.sprx");
+						toggle_fps();
 						sys_ppu_thread_sleep(3);
 						break_and_wait;
 					}

@@ -77,10 +77,11 @@ static void filepath_check(char *file)
 			if(!strchr("\"<|>:*?", file[c])) file[n++] = file[c];
 		}
 		file[n] = 0;
+
+		#ifdef USE_NTFS
+		if(is_ntfs_path(file)) {ntfs_path(file); if(mountCount <= NTFS_UNMOUNTED) check_ntfs_volumes();}
+		#endif
 	}
-	#ifdef USE_NTFS
-	if(is_ntfs_path(file)) {ntfs_path(file); if(mountCount <= NTFS_UNMOUNTED) check_ntfs_volumes();}
-	#endif
 }
 
 #if defined(FIX_GAME) || defined(COPY_PS3)
@@ -366,7 +367,7 @@ static void force_copy(const char *file1, char *file2)
 static void mkdir_tree(const char *full_path);
 static void normalize_path(char *path, bool slash);
 
-static int recursive_folder_copy(const char *path1, char *path2)
+static int recursive_folder_copy(const char *path1, char *path2) // called initially from folder_copy()
 {
 	filepath_check(path2);
 
@@ -583,16 +584,16 @@ static void backup_act_dat(void)
 static char *get_filename(const char *path);
 static int patch_file(const char *file, const char *data, u64 offset, int size);
 
-static void copy_rom_media(const char *src_path)
+static void copy_rom_media(const char *src_path, const char *app_path, u8 n)
 {
 	char dst_path[64];
 	const char *PS3_GAME[2] = { "/PS3_GAME/", "/" };
 	if(file_exists(WM_ICONS_PATH "/ICON0.PNG"))
 	{
-		for(u8 p = 0; p < 2; p++)
+		for(u8 p = n; p < 2; p++)
 		{
 			// copy rom icon to ICON0.PNG
-			concat3(dst_path, PKGLAUNCH_DIR, PS3_GAME[p], "ICON0.PNG");
+			concat3(dst_path, app_path, PS3_GAME[p], "ICON0.PNG");
 			cellFsUnlink(dst_path); sysLv2FsLink(WM_ICONS_PATH "/ICON0.PNG", dst_path);
 		}
 	}
@@ -610,16 +611,16 @@ static void copy_rom_media(const char *src_path)
 	if(ex && *ex == '.') *ex = 0;
 
 	// patch title name in PARAM.SFO of PKGLAUNCH
-	concat2(dst_path, PKGLAUNCH_DIR, "/PS3_GAME/PARAM.SFO");
+	concat2(dst_path, app_path, n ? "/PARAM.SFO" : "/PS3_GAME/PARAM.SFO");
 	patch_file(dst_path, title, 0x378, 0x80);
 
 	char *ext  = strrchr(++name, '.');
 	if(ext)
 	{
-		for(u8 p = 0; p < 2; p++)
+		for(u8 p = n; p < 2; p++)
 		{
 			// copy rom icon to ICON0.PNG
-			concat3(dst_path, PKGLAUNCH_DIR, PS3_GAME[p], "ICON0.PNG");
+			concat3(dst_path, app_path, PS3_GAME[p], "ICON0.PNG");
 			{strcpy(ext, ".png"); if(file_exists(src_path)) {file_copy(src_path, dst_path);} else
 			{strcpy(ext, ".PNG"); if(file_exists(src_path)) {file_copy(src_path, dst_path);} else
 			{
@@ -632,10 +633,10 @@ static void copy_rom_media(const char *src_path)
 
 			strcpy(path, src_path); char *path_ = get_filename(path) + 1;
 
-			const char *media[5] = {"PIC0.PNG", "PIC1.PNG", "PIC2.PNG", "SND0.AT3", "ICON1.PAM"};
-			for(u8 i = 0; i < 5; i++)
+			const char *media[6] = {"ICON0.PNG", "PIC0.PNG", "PIC1.PNG", "PIC2.PNG", "SND0.AT3", "ICON1.PAM"};
+			for(u8 i = 0; i < 6; i++)
 			{
-				concat3(dst_path, PKGLAUNCH_DIR, PS3_GAME[p], media[i]); cellFsUnlink(dst_path);
+				concat3(dst_path, app_path, PS3_GAME[p], media[i]); cellFsUnlink(dst_path);
 				strcpy(ext + 1, media[i]);
 				if(file_exists(src_path))
 					file_copy(src_path, dst_path);
