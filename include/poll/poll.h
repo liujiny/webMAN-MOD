@@ -2,9 +2,57 @@
 #define _IS_IN_GAME_	((sec & 1) && (gTick.tick >  rTick.tick))
 
 static bool toggle_snd0 = false;
+#ifdef OVERCLOCKING
+static bool hen_lv1_applied = false;
+static bool oc_last_ingame = false;
+#endif
 
 static void poll_start_play_time(void)
 {
+	#ifdef OVERCLOCKING
+	if(payload_ps3hen && IS_HEN_LV1_AVAILABLE)
+	{
+		bool ingame = IS_INGAME;
+
+		if(!hen_lv1_applied)
+		{
+			if(lv1_peek_cobra(GPU_CORE_CLOCK) != 0xFFFFFFFF80010003ULL && get_rsxclock(GPU_CORE_CLOCK))
+			{
+				hen_lv1_applied = true;
+				oc_last_ingame = ingame;
+
+				if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
+				{
+					if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
+					{
+						char msg[0x60];
+						webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0;
+						save_settings(); show_rsxclock(msg); BEEP2;
+					}
+				}
+				else if(ingame)
+				{
+					if(!pergame_overclocking)
+						set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram);
+				}
+				else
+					set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram);
+			}
+		}
+		else if(ingame != oc_last_ingame)
+		{
+			oc_last_ingame = ingame;
+			if(ingame)
+			{
+				if(!pergame_overclocking)
+					set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram);
+			}
+			else
+				set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram);
+		}
+	}
+	#endif
+
 	#ifdef OFFLINE_INGAME
 	s32 status = 0;
 	#endif
@@ -31,7 +79,8 @@ static void poll_start_play_time(void)
 			#endif
 
 			#ifdef OVERCLOCKING
-			set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram); // set xmb gpu clock speed
+			if(!payload_ps3hen)
+				set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram); // set xmb gpu clock speed
 			#endif
 
 			#ifdef WM_REQUEST
@@ -127,7 +176,7 @@ static void poll_start_play_time(void)
 		#endif
 
 		#ifdef OVERCLOCKING
-		if(!pergame_overclocking)
+		if(!payload_ps3hen && !pergame_overclocking)
 			set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram); // set in-game gpu clock speed
 		#endif
 

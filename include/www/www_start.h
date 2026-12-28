@@ -185,10 +185,10 @@ static void start_www(u64 conn_s_p)
 			// overclock on startup (hold L2 or R2 to disable auto-overclocking on startup)
 			if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
 			{
-				// Reset XMB GPU Core & VRAM frequencies and notify user about canceling overclocking with 2 beeps
-				if(webman_config->gpu_core || webman_config->gpu_vram)
+				// Reset XMB & in-game GPU Core & VRAM frequencies and notify user about canceling overclocking with 2 beeps
+				if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
 				{
-					webman_config->gpu_core = webman_config->gpu_vram = 0; // prevent accidental restore of XMB GPU Core & VRAM frequencies mounting a game
+					webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0; // prevent accidental restore of GPU Core & VRAM frequencies
 					save_settings(); show_rsxclock(msg); BEEP2;
 				}
 			}

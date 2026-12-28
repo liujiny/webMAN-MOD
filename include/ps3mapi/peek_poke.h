@@ -11,7 +11,7 @@
 
 #define SYSCALL8_OPCODE_PS3MAPI			0x7777
 
-#define IS_HEN_LV1_AVAILABLE			(lv1_peek_cfw(0x250) == 0xddccbbaa44332211)
+#define IS_HEN_LV1_AVAILABLE			(lv1_peek_cobra(0x250) == 0xddccbbaa44332211)
 #define CFW_SYSCALLS_REMOVED(a)			((lv2_peek_hen(a) & 0xFFFFFFFFFF000000ULL) != BASE_MEMORY)
 
 /////////////////// LV1 PEEK //////////////////////
@@ -21,13 +21,11 @@ static u64 lv1_peek_cfw(u64 addr)
 	return (u64) p1;
 }
 
-#ifdef OVERCLOCKING
 static u64 lv1_peek_cobra(u64 addr)
 {
 	system_call_1(SC_PEEK_LV1_COBRA, addr);
 	return (u64) p1;
 }
-#endif
 
 #ifdef COBRA_ONLY
 /*
@@ -150,18 +148,20 @@ static void lv2_poke_fan_hen(u64 addr, u64 value)
 
 static void lv1_poke_hen(u64 addr, u64 value)
 {
-	if(addr >= LV2_OFFSET_ON_LV1)
+	if(IS_HEN_LV1_AVAILABLE)
+		lv1_poke_cfw(addr, value);
+	else if((addr >= LV2_OFFSET_ON_LV1) && (addr < (LV2_OFFSET_ON_LV1 + 0x800000ULL)))
 		pokeq((addr - LV2_OFFSET_ON_LV1) | BASE_MEMORY, value);
-	else
-		lv1_poke_cfw(addr, value); // 2026/12/27 fixed by @NahuelByte / @Joonie86
 }
 
 static u64 lv1_peek_hen(u64 addr)
 {
-	if(addr >= LV2_OFFSET_ON_LV1)
+	if(IS_HEN_LV1_AVAILABLE)
+		return lv1_peek_cobra(addr);
+	else if((addr >= LV2_OFFSET_ON_LV1) && (addr < (LV2_OFFSET_ON_LV1 + 0x800000ULL)))
 		return peek(addr - LV2_OFFSET_ON_LV1);
 	else
-		return lv1_peek_cfw(addr); // 2026/12/27 fixed by @NahuelByte / @Joonie86
+		return 0;
 }
 ///////////////////////////////////////////////////
 #endif
