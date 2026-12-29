@@ -3,6 +3,36 @@
 // https://github.com/aomsin2526
 
 static bool pergame_overclocking = false;
+static volatile u32 oc_lock = 0;
+
+static void oc_acquire(void)
+{
+	u32 tmp;
+	u32 one = 1;
+	while(1)
+	{
+		asm volatile(
+			"1: lwarx  %0, 0, %1\n"
+			"   cmpwi  %0, 0\n"
+			"   bne-   2f\n"
+			"   stwcx. %2, 0, %1\n"
+			"   bne-   1b\n"
+			"   isync\n"
+			"2:\n"
+			: "=&r"(tmp)
+			: "b"(&oc_lock), "r"(one)
+			: "cc", "memory"
+		);
+		if(tmp == 0) break;
+		sys_timer_usleep(50000);
+	}
+}
+
+static void oc_release(void)
+{
+	asm volatile("lwsync" ::: "memory");
+	oc_lock = 0;
+}
 
 typedef union
 {
@@ -33,7 +63,22 @@ typedef union
 		asm volatile("sync");  \
 	}
 
-static void overclock(u16 mhz, u8 gpu)
+static int get_rsxclock(u64 clock_address) // clock_address = GPU_CORE_CLOCK or GPU_VRAM_CLOCK
+{
+	clock_s clock;
+	clock.value = lv1_peek_cobra(clock_address);
+	if(clock.value == 0xFFFFFFFF80010003ULL)
+		return 0;
+	if(clock_address == GPU_CORE_CLOCK)
+		return 50 * (int)clock.mul;
+	if(clock_address == GPU_VRAM_CLOCK)
+		return 25 * (int)clock.mul;
+	if(clock_address == GPU_VRAM_CLOCK2)
+		return 25 * (int)clock.mul2;
+	return 0;
+}
+
+static void overclock_unlocked(u16 mhz, u8 gpu)
 {
 	if(BETWEEN(300, mhz, 1200))
 	{
@@ -42,21 +87,31 @@ static void overclock(u16 mhz, u8 gpu)
 		clock_s clock;
 		clock.value = lv1_peek_cobra(clock_address);
 
-		if (clock.value == 0xFFFFFFFF80010003) // if cfw syscalls are disabled
+		if (clock.value == 0xFFFFFFFF80010003ULL) // if cfw syscalls are disabled
 			return;
 
 		if(gpu == 0)
 		{
-			clock.mul = (u8)(mhz / 50); // GPU Core Clock speed
-			lv1_poke_cfw(GPU_CORE_CLOCK, clock.value);
-			eieio();
+			if(!BETWEEN(6, clock.mul, 24)) return; // sanity check: 300-1200 MHz
+
+			u8 target_mul = (u8)(mhz / 50); // GPU Core Clock speed (50 MHz step)
+			bool up = (target_mul > clock.mul);
+			while (clock.mul != target_mul)
+			{
+				sys_timer_usleep(125000); // 1/8 sec = 125ms
+				clock.mul += up ? 1 : -1;
+				lv1_poke_cfw(GPU_CORE_CLOCK, clock.value);
+				eieio();
+			}
 		}
-		else // apply vram frequency must be applied slowly in 25mhz step, wait, repeat until reach target
- 		{
+		else // apply vram frequency slowly in 25mhz step, wait, repeat until reach target
+		{
 			u8 target_mul = (u8)(mhz / 25);
 
 			if(gpu == 1)
 			{
+				if(!BETWEEN(12, clock.mul, 48)) return; // sanity check: 300-1200 MHz
+
 				bool up = (target_mul > clock.mul);
 				while (clock.mul != target_mul)
 				{
@@ -71,6 +126,8 @@ static void overclock(u16 mhz, u8 gpu)
 			}
 			if(gpu == 2)
 			{
+				if(!BETWEEN(12, clock.mul2, 48)) return; // sanity check: 300-1200 MHz
+
 				bool up = (target_mul > clock.mul2);
 				while (clock.mul2 != target_mul)
 				{
@@ -87,28 +144,61 @@ static void overclock(u16 mhz, u8 gpu)
 		}
 	}
 }
+
+static void overclock(u16 mhz, u8 gpu)
+{
+	oc_acquire();
+	overclock_unlocked(mhz, gpu);
+	oc_release();
+}
 ////
 
 static void set_rsxclocks(u8 gpu_core, u8 gpu_vram)
 {
-	overclock(50 * (int)(gpu_core), 0);
-	overclock(25 * (int)(gpu_vram), 1);
-	overclock(25 * (int)(gpu_vram), 2);
+	oc_acquire();
+
+	u16 core_mhz = (u16)(50 * (int)(gpu_core));
+	if(BETWEEN(300, core_mhz, 1200))
+	{
+		int core_before = get_rsxclock(GPU_CORE_CLOCK);
+		overclock_unlocked(core_mhz, 0);
+		if(core_before && (core_before != (int)core_mhz))
+			sys_timer_usleep(200000); // let core PLL settle before ramping VRAM PLLs
+	}
+
+	u16 vram_mhz = (u16)(25 * (int)(gpu_vram));
+	if(BETWEEN(300, vram_mhz, 1200))
+	{
+		clock_s clock1, clock2;
+		clock1.value = lv1_peek_cobra(GPU_VRAM_CLOCK);
+		clock2.value = lv1_peek_cobra(GPU_VRAM_CLOCK2);
+
+		if((clock1.value != 0xFFFFFFFF80010003ULL) && (clock2.value != 0xFFFFFFFF80010003ULL) &&
+		   BETWEEN(12, clock1.mul, 48) && BETWEEN(12, clock2.mul2, 48))
+		{
+			u8 target_mul = gpu_vram;
+			while((clock1.mul != target_mul) || (clock2.mul2 != target_mul))
+			{
+				sys_timer_usleep(125000); // 1/8 sec = 125ms per 25 MHz lockstep
+
+				if(clock1.mul != target_mul)
+				{
+					clock1.mul += (target_mul > clock1.mul) ? 1 : -1;
+					lv1_poke_cfw(GPU_VRAM_CLOCK, clock1.value);
+					eieio();
+				}
+				if(clock2.mul2 != target_mul)
+				{
+					clock2.mul2 += (target_mul > clock2.mul2) ? 1 : -1;
+					lv1_poke_cfw(GPU_VRAM_CLOCK2, clock2.value);
+					eieio();
+				}
+			}
+		}
+	}
 
 	pergame_overclocking = false;
-}
-
-static int get_rsxclock(u64 clock_address) // clock_address = GPU_CORE_CLOCK or GPU_VRAM_CLOCK
-{
-	clock_s clock;
-	clock.value = lv1_peek_cobra(clock_address);
-	if(clock_address == GPU_CORE_CLOCK)
-		return 50 * (int)clock.mul;
-	if(clock_address == GPU_VRAM_CLOCK)
-		return 25 * (int)clock.mul;
-	if(clock_address == GPU_VRAM_CLOCK2)
-		return 25 * (int)clock.mul2;
-	return 0;
+	oc_release();
 }
 
 static void show_rsxclock(char *msg)

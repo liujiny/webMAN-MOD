@@ -183,17 +183,21 @@ static void start_www(u64 conn_s_p)
 
 			#ifdef OVERCLOCKING
 			// overclock on startup (hold L2 or R2 to disable auto-overclocking on startup)
-			if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
+			// On PS3HEN, poll.h handles RSX OC after Frameshift LV1 settles to avoid concurrent PLL writes.
+			if(!payload_ps3hen)
 			{
-				// Reset XMB & in-game GPU Core & VRAM frequencies and notify user about canceling overclocking with 2 beeps
-				if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
+				if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
 				{
-					webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0; // prevent accidental restore of GPU Core & VRAM frequencies
-					save_settings(); show_rsxclock(msg); BEEP2;
+					// Reset XMB & in-game GPU Core & VRAM frequencies and notify user about canceling overclocking with 2 beeps
+					if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
+					{
+						webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0; // prevent accidental restore of GPU Core & VRAM frequencies
+						save_settings(); show_rsxclock(msg); BEEP2;
+					}
 				}
+				else
+					set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram); // set xmb gpu clock speed
 			}
-			else
-				set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram); // set xmb gpu clock speed
 			#endif
 
 			#ifdef WM_REQUEST

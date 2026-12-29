@@ -5,6 +5,7 @@ static bool toggle_snd0 = false;
 #ifdef OVERCLOCKING
 static bool hen_lv1_applied = false;
 static bool oc_last_ingame = false;
+static u64  hen_lv1_ready_tick = 0;
 #endif
 
 static void poll_start_play_time(void)
@@ -16,27 +17,39 @@ static void poll_start_play_time(void)
 
 		if(!hen_lv1_applied)
 		{
-			if(lv1_peek_cobra(GPU_CORE_CLOCK) != 0xFFFFFFFF80010003ULL && get_rsxclock(GPU_CORE_CLOCK))
-			{
-				hen_lv1_applied = true;
-				oc_last_ingame = ingame;
+			int core_mhz  = get_rsxclock(GPU_CORE_CLOCK);
+			int vram1_mhz = get_rsxclock(GPU_VRAM_CLOCK);
+			int vram2_mhz = get_rsxclock(GPU_VRAM_CLOCK2);
 
-				if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
+			if(BETWEEN(300, core_mhz, 1200) && BETWEEN(300, vram1_mhz, 1200) && BETWEEN(300, vram2_mhz, 1200))
+			{
+				CellRtcTick nowTick; cellRtcGetCurrentTick(&nowTick);
+				if(!hen_lv1_ready_tick)
 				{
-					if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
+					hen_lv1_ready_tick = nowTick.tick;
+				}
+				else if(nowTick.tick >= hen_lv1_ready_tick + 3000000ULL) // wait 3s for Frameshift / xai_plugin / XMB to settle
+				{
+					hen_lv1_applied = true;
+					oc_last_ingame = ingame;
+
+					if(is_pressed(CELL_PAD_CTRL_L2) || is_pressed(CELL_PAD_CTRL_R2))
 					{
-						char msg[0x60];
-						webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0;
-						save_settings(); show_rsxclock(msg); BEEP2;
+						if(webman_config->gpu_core || webman_config->gpu_vram || webman_config->gpu2_core || webman_config->gpu2_vram)
+						{
+							char msg[0x60];
+							webman_config->gpu_core = webman_config->gpu_vram = webman_config->gpu2_core = webman_config->gpu2_vram = 0;
+							save_settings(); show_rsxclock(msg); BEEP2;
+						}
 					}
+					else if(ingame)
+					{
+						if(!pergame_overclocking)
+							set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram);
+					}
+					else
+						set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram);
 				}
-				else if(ingame)
-				{
-					if(!pergame_overclocking)
-						set_rsxclocks(webman_config->gpu2_core, webman_config->gpu2_vram);
-				}
-				else
-					set_rsxclocks(webman_config->gpu_core, webman_config->gpu_vram);
 			}
 		}
 		else if(ingame != oc_last_ingame)
